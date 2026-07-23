@@ -113,6 +113,25 @@ func TestDeviceServiceCreateRejectsResourceWithoutUserDelegatedGrant(t *testing.
 	require.Zero(t, count)
 }
 
+func TestStoreAcceptDeviceCodeSessionByUserCodeSignatureRejectsSecondAccept(t *testing.T) {
+	const (
+		userID   = "test-user"
+		clientID = "test-client"
+	)
+	service, store, _, userCode, _ := newTestDeviceServiceWithCode(t, clientID, userID, false, nil)
+
+	firstRequest, userCodeSignature, err := service.deviceRequestFromUserCode(t.Context(), userCode)
+	require.NoError(t, err)
+	secondRequest, _, err := service.deviceRequestFromUserCode(t.Context(), userCode)
+	require.NoError(t, err)
+
+	_, err = store.AcceptDeviceCodeSessionByUserCodeSignature(t.Context(), userCodeSignature, firstRequest)
+	require.NoError(t, err)
+
+	_, err = store.AcceptDeviceCodeSessionByUserCodeSignature(t.Context(), userCodeSignature, secondRequest)
+	require.Error(t, err)
+}
+
 func newTestDeviceServiceWithCode(t *testing.T, clientID, userID string, requiresReauthentication bool, reauth ReauthenticationTokenConsumer) (*deviceService, *Store, *oidcProvider, string, string) {
 	t.Helper()
 
@@ -134,7 +153,7 @@ func newTestDeviceService(t *testing.T, clientID, userID string, requiresReauthe
 	t.Helper()
 
 	db := testutils.NewDatabaseForTest(t)
-	require.NoError(t, db.Create(&model.User{Base: model.Base{ID: userID}}).Error)
+	require.NoError(t, db.Create(&model.User{Base: model.Base{ID: userID}, Username: userID}).Error)
 	require.NoError(t, db.Create(&model.OidcClient{
 		Base:                     model.Base{ID: clientID},
 		Name:                     "Test Client",
